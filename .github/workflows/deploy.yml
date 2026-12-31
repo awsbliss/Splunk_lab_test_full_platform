@@ -1,1 +1,46 @@
+name: 1. Deploy Splunk Lab
+on:
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ap-southeast-2
+  TF_VAR_key_name: ${{ secrets.KEY_PAIR_NAME }}
+  TF_VAR_splunk_admin_password: ${{ secrets.SPLUNK_ADMIN_PASSWORD }}
+  TF_VAR_student_password: ${{ secrets.STUDENT_PASSWORD }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./terraform
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+
+      - name: Terraform Plan
+        run: terraform plan -out=tfplan
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve tfplan
+
+      - name: Publish Lab URLs to Summary
+        run: |
+          NODE1_IP=$(terraform output -raw node1_public_ip)
+          NODE2_IP=$(terraform output -raw node2_public_ip)
+          echo "## Splunk Training Lab Deployed" >> $GITHUB_STEP_SUMMARY
+          echo "- **Node 1 (Splunk Core):** http://${NODE1_IP}:8000" >> $GITHUB_STEP_SUMMARY
+          echo "- **Node 2 (Sandboxes):** http://${NODE2_IP}:8001 through :8020" >> $GITHUB_STEP_SUMMARY
 
